@@ -75,14 +75,16 @@ jobs:
         run: |
           chmod +x $GITHUB_WORKSPACE/build-kernel.sh
           bash $GITHUB_WORKSPACE/build-kernel.sh
-
+          
       - name: Загрузить Image и логи
         uses: actions/upload-artifact@v4
         if: always()
         with:
           name: kernel-Image
+          # Ищем в папке out и во всем дереве, любые версии Image
           path: |
-            ${{ env.KERNEL_DIR }}/arch/arm64/boot/Image
-            ${{ env.KERNEL_DIR }}/*.rej
+            ${{ env.KERNEL_DIR }}/out/arch/arm64/boot/Image*
+            ${{ env.KERNEL_DIR }}/arch/arm64/boot/Image*
+            ${{ env.KERNEL_DIR }}/out/vmlinux
             ${{ env.KERNEL_DIR }}/**/*.rej
           if-no-files-found: warn
