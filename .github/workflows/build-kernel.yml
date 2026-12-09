@@ -51,40 +51,11 @@ jobs:
             $RUNNER_TEMP/clang
           echo "$RUNNER_TEMP/clang/clang-r450784d/bin" >> $GITHUB_PATH
 
-      - name: KernelSU
+      - name: SukiSU-Ultra (встроенный SUSFS)
         run: |
           cd $KERNEL_DIR
-          # Убран || true, чтобы увидеть ошибку, если установка не удалась
-          curl -LSs "https://raw.githubusercontent.com/tiann/KernelSU/main/kernel/setup.sh" | bash -
-
-      - name: Патчи SUSFS
-        if: ${{ !inputs.no_susfs }}
-        run: |
-          mkdir -p $RUNNER_TEMP/susfs && cd $RUNNER_TEMP/susfs
-          
-          # Патч для KernelSU (GitLab)
-          curl -fLO "https://gitlab.com/simonpunk/susfs4ksu/-/raw/gki-android13-5.15/kernel_patches/KernelSU/10_enable_susfs_for_ksu.patch"
-          
-          # Патч для ядра 5.15 (GitLab)
-          curl -fLO "https://gitlab.com/simonpunk/susfs4ksu/-/raw/gki-android13-5.15/kernel_patches/50_add_susfs_in_gki-android13-5.15.patch"
-          
-          # Проверка, что скачались именно патчи, а не 404
-          for f in 10_enable_susfs_for_ksu.patch 50_add_susfs_in_gki-android13-5.15.patch; do
-            if [ ! -s "$f" ] || [ $(wc -c < "$f") -lt 1000 ]; then
-              echo "ОШИБКА: Файл $f не скачался или слишком мал (возможно, 404)."; exit 1
-            fi
-          done
-          
-          # Применяем
-          cd $KERNEL_DIR/KernelSU && patch -p1 < $RUNNER_TEMP/susfs/10_enable_susfs_for_ksu.patch
-          cd $KERNEL_DIR && patch -p1 < $RUNNER_TEMP/susfs/50_add_susfs_in_gki-android13-5.15.patch
-          
-          # Проверка на .rej
-          if find $KERNEL_DIR -name "*.rej" | grep -q .; then
-            echo "ОШИБКА: Патчи SUSFS не применились чисто. Найдены .rej файлы:"
-            find $KERNEL_DIR -name "*.rej"
-            exit 1
-          fi
+          # Ветка builtin содержит встроенный SUSFS и ручные хуки, не требует патчей
+          curl -LSs "https://raw.githubusercontent.com/SukiSU-Ultra/SukiSU-Ultra/main/kernel/setup.sh" | bash -s builtin
 
       - name: Сборка ядра
         env:
@@ -103,7 +74,6 @@ jobs:
         if: always()
         with:
           name: realme-c61-kernel-build
-          # Ищем в папке output, куда build-kernel.sh копирует результаты
           path: |
             ${{ github.workspace }}/output/
             ${{ env.KERNEL_DIR }}/**/*.rej
