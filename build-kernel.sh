@@ -2,22 +2,12 @@
 set -e
 cd "$KERNEL_DIR"
 
+# 1. Слияние конфигов
 DEFCONFIG=gki_defconfig
-FRAGMENT=$(ls arch/arm64/configs/sprd_gki_sharkl6_debug.fragment 2>/dev/null || \
-           ls arch/arm64/configs/sprd_gki_sharkl6.fragment 2>/dev/null || true)
+FRAGMENT=arch/arm64/configs/sprd_gki_sharkl6_debug.fragment
+./scripts/kconfig/merge_config.sh -m "arch/arm64/configs/$DEFCONFIG" "$FRAGMENT"
 
-echo "=== merge: $DEFCONFIG + $FRAGMENT ==="
-MERGE=$(find scripts -name merge_config.sh | head -1)
-bash "$MERGE" -m "arch/arm64/configs/$DEFCONFIG" "$FRAGMENT"
-
-# --- 1. Отключаем проблемные трассировщики ---
-# Это уберет undefined symbol: start_irqsoff_extra_timing
-echo "=== Отключаем IRQSOFF/PREEMPT трассировщики ==="
-echo "# CONFIG_IRQSOFF_TRACER is not set" >> .config
-echo "# CONFIG_PREEMPT_TRACER is not set" >> .config
-echo "# CONFIG_PREEMPTIRQSOFF_TRACER is not set" >> .config
-
-# --- 2. Добавляем опции SUSFS ---
+# 2. SUSFS (если не отключен)
 if [ "${NO_SUSFS:-0}" != "1" ]; then
     cat >> .config <<EOF
 CONFIG_KSU=y
@@ -30,26 +20,34 @@ else
     echo "CONFIG_KSU=y" >> .config
 fi
 
+# 3. Отключаем проблемные трассировщики
+echo "# CONFIG_IRQSOFF_TRACER is not set" >> .config
+echo "# CONFIG_PREEMPT_TRACER is not set" >> .config
+
 make olddefconfig
 
-# --- 3. Патчим pahole-flags.sh для совместимости с новым pahole ---
-echo "=== Патчим pahole-flags.sh ==="
-PAHOLE_FLAGS="scripts/pahole-flags.sh"
-if [ -f "$PAHOLE_FLAGS" ]; then
-    # Добавляем флаг --skip_encoding_btf_enum64 для pahole >= 1.24
-    sed -i 's/^extra_paholeopt=.*/&/' "$PAHOLE_FLAGS"
-    echo 'if [ "${pahole_ver}" -ge "124" ]; then' >> "$PAHOLE_FLAGS"
-    echo '    extra_paholeopt="${extra_paholeopt} --skip_encoding_btf_enum64"' >> "$PAHOLE_FLAGS"
-    echo 'fi' >> "$PAHOLE_FLAGS"
-else
-    echo "Файл $PAHOLE_FLAGS не найден, пропускаем."
+# 4. Патч pahole
+if [ -f "scripts/pahole-flags.sh" ]; then
+    echo 'if [ "${pahole_ver}" -ge "124" ]; then extra_paholeopt="${extra_paholeopt} --skip_encoding_btf_enum64"; fi' >> scripts/pahole-flags.sh
 fi
 
-echo "=== Сборка ядра ==="
-make -j$(nproc) Image
-make -j$(nproc) dtbs
+# 5. СБОРКА СТРОГО ПО MAKE_GOALS ИЗ КОНФИГА (Image.gz и Image.lz4)
+echo "=== Сборка MAKE_GOALS: Image.gz и Image.lz4 ==="
+make -j$(nproc) Image.gz Image.lz4
+
+# 6. СБОРКА МОДУЛЕЙ
+echo "=== Сборка модулей ==="
 make -j$(nproc) modules || true
 
-echo "=== Проверка результатов ==="
-ls -la arch/arm64/boot/
-find . -maxdepth 3 -name "Image*" -o -name "vmlinux" | head -20
+# 7. СБОРКА НУЖНОГО DTB/DTBO (без общего dtbs)
+echo "=== Сборка DTB для ums9230 ==="
+# Собираем конкретный оверлей, чтобы не задеть Allwinner
+make -j$(nproc) arch/arm64/boot/dts/sprd/ums9230-latte-overlay.dtbo || true
+
+# 8. Копируем результат
+echo "=== Готовые артефакты ==="
+mkdir -p $GITHUB_WORKSPACE/output
+cp arch/arm64/boot/Image.gz $GITHUB_WORKSPACE/output/ 2>/dev/null || true
+cp arch/arm64/boot/Image.lz4 $GITHUB_WORKSPACE/output/ 2>/dev/null || true
+find . -name "*.ko" -exec cp {} $GITHUB_WORKSPACE/output/ \; 2>/dev/null || true
+find . -name "*.dtbo" -exec cp {} $GITHUB_WORKSPACE/output/ \; 2>/dev/null || true
