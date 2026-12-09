@@ -2,6 +2,9 @@
 set -e
 cd "$KERNEL_DIR"
 
+# Очистка перед сборкой (на всякий случай)
+rm -rf out .config
+
 DEFCONFIG=gki_defconfig
 FRAGMENT=$(ls arch/arm64/configs/sprd_gki_sharkl6_debug.fragment 2>/dev/null || \
            ls arch/arm64/configs/sprd_gki_sharkl6.fragment 2>/dev/null || true)
@@ -24,11 +27,11 @@ fi
 
 make olddefconfig
 
-echo "=== Сборка ядра (в папку out) ==="
-# Собираем в папку out, как это делает официальный build.sh
-make O=out -j$(nproc) Image
-make O=out -j$(nproc) dtbs
-make O=out -j$(nproc) modules || true
+echo "=== Сборка ядра ==="
+make -j$(nproc) Image
+make -j$(nproc) dtbs
+make -j$(nproc) modules || true
 
-echo "=== Ищем, куда собралось ядро ==="
-find out -name "Image" -o -name "Image.gz" -o -name "vmlinux" | head -20
+echo "=== Проверка результатов ==="
+ls -la arch/arm64/boot/
+find . -maxdepth 3 -name "Image*" -o -name "vmlinux" | head -20
