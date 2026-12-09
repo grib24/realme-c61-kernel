@@ -6,7 +6,7 @@ on:
       no_susfs:
         description: "Собрать без SUSFS (оставьте галочку для первой проверки)"
         type: boolean
-        default: false
+        default: true
 
 jobs:
   build:
@@ -54,8 +54,27 @@ jobs:
       - name: Интеграция SukiSU-Nova
         run: |
           cd $KERNEL_DIR
-          # Используем актуальный скрипт установки (SUSFS уже встроен в код)
-          curl -LSs "https://raw.githubusercontent.com/SukiSU-Ultra/SukiSU-Ultra/main/kernel/setup.sh" | bash -s main
+          REPO="SukiSU-Nova/SukiSU-Nova"
+          # Клонируем репозиторий в папку KernelSU
+          git clone --depth 1 "https://github.com/${REPO}.git" KernelSU
+          # Запускаем официальный скрипт установки из клонированного репозитория
+          cd KernelSU
+          bash kernel/setup.sh main
+
+      - name: Патчи SUSFS для ядра 5.15
+        if: ${{ !inputs.no_susfs }}
+        run: |
+          mkdir -p $RUNNER_TEMP/susfs && cd $RUNNER_TEMP/susfs
+          SUSFS="simonpunk/susfs4ksu.git"
+          # Клонируем патчи из GitLab (ветка для ядра 5.15)
+          git clone --depth 1 --branch gki-android13-5.15 "https://gitlab.com/${SUSFS}"
+          
+          cd $KERNEL_DIR
+          # Копируем файлы SUSFS в дерево ядра
+          cp -r $RUNNER_TEMP/susfs/susfs4ksu/kernel_patches/fs/* fs/
+          cp -r $RUNNER_TEMP/susfs/susfs4ksu/kernel_patches/include/linux/* include/linux/
+          # Применяем основной патч
+          patch -p1 < $RUNNER_TEMP/susfs/susfs4ksu/kernel_patches/50_add_susfs_in_kernel-5.15.patch
 
       - name: Сборка ядра
         env:
@@ -74,7 +93,6 @@ jobs:
         if: always()
         with:
           name: realme-c61-kernel-build
-          # Забираем всё из папки output, куда скрипт складывает файлы
           path: |
             ${{ github.workspace }}/output/
             ${{ env.KERNEL_DIR }}/**/*.rej
