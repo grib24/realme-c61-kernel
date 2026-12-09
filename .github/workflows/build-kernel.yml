@@ -31,7 +31,8 @@ jobs:
           sudo apt-get install -y \
             git bc bison flex build-essential libssl-dev libncurses-dev libelf-dev \
             make gcc-aarch64-linux-gnu cpio curl unzip kmod rsync zip \
-            python3 python-is-python3 patch device-tree-compiler
+            python3 python-is-python3 patch device-tree-compiler \
+            dwarves
 
       - name: Скачать исходники Realme
         run: |
