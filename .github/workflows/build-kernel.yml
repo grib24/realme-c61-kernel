@@ -1,0 +1,91 @@
+name: Build Realme C61 Kernel (SUSFS)
+
+on:
+  workflow_dispatch:
+    inputs:
+      no_susfs:
+        description: "Собрать без SUSFS (для проверки базы)"
+        type: boolean
+        default: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Освободить место на диске
+        uses: easimon/maximize-build-space@master
+        with:
+          root-reserve-mb: 512
+          swap-size-mb: 1024
+          remove-dotnet: 'true'
+          remove-android: 'true'
+          remove-haskell: 'true'
+          remove-codeql: 'true'
+          remove-docker-images: 'true'
+
+      - name: Установить зависимости
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            git bc bison flex build-essential libssl-dev libncurses-dev libelf-dev \
+            make gcc-aarch64-linux-gnu cpio curl unzip kmod rsync zip \
+            python3 python-is-python3 patch device-tree-compiler
+
+      - name: Скачать исходники Realme
+        run: |
+          mkdir -p $RUNNER_TEMP/kernel
+          curl -Lo /tmp/kernel.zip \
+            https://github.com/realme-kernel-opensource/realme_C61-C63-Note_60-Note_60x-NARZO_N63-AndroidB-kernel-source/archive/refs/heads/master.zip
+          unzip /tmp/kernel.zip -d $RUNNER_TEMP/k
+          mv $RUNNER_TEMP/k/realme_C61-C63-Note_60-Note_60x-NARZO_N63-AndroidB-kernel-source-master/* $RUNNER_TEMP/kernel/
+          rm -rf /tmp/kernel.zip $RUNNER_TEMP/k
+          echo "KERNEL_DIR=$RUNNER_TEMP/kernel" >> $GITHUB_ENV
+
+      - name: Скачать Clang из Android 13
+        run: |
+          git clone --depth 1 --single-branch --branch android-13.0.0_r3 \
+            https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 \
+            $RUNNER_TEMP/clang
+          echo "$RUNNER_TEMP/clang/clang-r450784d/bin" >> $GITHUB_PATH
+
+      - name: KernelSU
+        run: |
+          cd $KERNEL_DIR
+          curl -LSs "https://raw.githubusercontent.com/tiann/KernelSU/main/kernel/setup.sh" | bash - || true
+
+      - name: Патчи SUSFS
+        if: ${{ !inputs.no_susfs }}
+        run: |
+          mkdir -p $RUNNER_TEMP/susfs && cd $RUNNER_TEMP/susfs
+          curl -LO https://raw.githubusercontent.com/cctv18/susfs4oki/main/kernel_patches/50_add_susfs_in_kernel-5.15.patch
+          curl -LO https://raw.githubusercontent.com/cctv18/susfs4oki/main/kernel_patches/KernelSU/10_enable_susfs_for_ksu.patch
+          cd $KERNEL_DIR/KernelSU && patch -p1 < $RUNNER_TEMP/susfs/10_enable_susfs_for_ksu.patch || true
+          cd $KERNEL_DIR && patch -p1 < $RUNNER_TEMP/susfs/50_add_susfs_in_kernel-5.15.patch || true
+
+      - name: Сборка ядра
+        env:
+          ARCH: arm64
+          LLVM: "1"
+          LLVM_IAS: "1"
+          CROSS_COMPILE: aarch64-linux-gnu-
+          CLANG_TRIPLE: aarch64-linux-gnu-
+          NO_SUSFS: ${{ inputs.no_susfs && '1' || '0' }}
+        run: |
+          chmod +x $GITHUB_WORKSPACE/build-kernel.sh
+          bash $GITHUB_WORKSPACE/build-kernel.sh
+
+      - name: Загрузить Image и логи
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kernel-Image
+          path: |
+            ${{ env.KERNEL_DIR }}/arch/arm64/boot/Image
+            ${{ env.KERNEL_DIR }}/*.rej
+            ${{ env.KERNEL_DIR }}/**/*.rej
+          if-no-files-found: warn
