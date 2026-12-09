@@ -51,11 +51,11 @@ jobs:
             $RUNNER_TEMP/clang
           echo "$RUNNER_TEMP/clang/clang-r450784d/bin" >> $GITHUB_PATH
 
-      - name: SukiSU-Ultra (встроенный SUSFS)
+      - name: Интеграция SukiSU-Nova
         run: |
           cd $KERNEL_DIR
-          # Ветка builtin содержит встроенный SUSFS и ручные хуки, не требует патчей
-          curl -LSs "https://raw.githubusercontent.com/SukiSU-Ultra/SukiSU-Ultra/main/kernel/setup.sh" | bash -s builtin
+          # Используем актуальный скрипт установки (SUSFS уже встроен в код)
+          curl -LSs "https://raw.githubusercontent.com/SukiSU-Ultra/SukiSU-Ultra/main/kernel/setup.sh" | bash -s main
 
       - name: Сборка ядра
         env:
@@ -74,6 +74,7 @@ jobs:
         if: always()
         with:
           name: realme-c61-kernel-build
+          # Забираем всё из папки output, куда скрипт складывает файлы
           path: |
             ${{ github.workspace }}/output/
             ${{ env.KERNEL_DIR }}/**/*.rej
