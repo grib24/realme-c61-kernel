@@ -6,7 +6,7 @@ on:
       no_susfs:
         description: "Собрать без SUSFS (оставьте галочку для первой проверки)"
         type: boolean
-        default: true
+        default: false
 
 jobs:
   build:
