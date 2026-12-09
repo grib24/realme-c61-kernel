@@ -2,7 +2,7 @@
 set -e
 cd "$KERNEL_DIR"
 
-DEFCONFIG=ums9230_gki_defconfig
+DEFCONFIG=gki_defconfig
 [ -f "arch/arm64/configs/$DEFCONFIG" ] || { echo "Нет $DEFCONFIG"; ls arch/arm64/configs/; exit 1; }
 
 FRAGMENT=$(ls arch/arm64/configs/sprd_gki_sharkl6_debug.fragment 2>/dev/null || \
