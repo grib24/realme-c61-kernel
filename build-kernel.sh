@@ -3,11 +3,8 @@ set -e
 cd "$KERNEL_DIR"
 
 DEFCONFIG=gki_defconfig
-[ -f "arch/arm64/configs/$DEFCONFIG" ] || { echo "Нет $DEFCONFIG"; ls arch/arm64/configs/; exit 1; }
-
 FRAGMENT=$(ls arch/arm64/configs/sprd_gki_sharkl6_debug.fragment 2>/dev/null || \
            ls arch/arm64/configs/sprd_gki_sharkl6.fragment 2>/dev/null || true)
-[ -n "$FRAGMENT" ] || { echo "Нет фрагмента sharkl6"; ls arch/arm64/configs/ | grep -i sprd; exit 1; }
 
 echo "=== merge: $DEFCONFIG + $FRAGMENT ==="
 MERGE=$(find scripts -name merge_config.sh | head -1)
@@ -26,8 +23,12 @@ else
 fi
 
 make olddefconfig
-make -j$(nproc) Image
-make -j$(nproc) dtbs
-make -j$(nproc) modules || true
 
-ls -lh arch/arm64/boot/Image
+echo "=== Сборка ядра (в папку out) ==="
+# Собираем в папку out, как это делает официальный build.sh
+make O=out -j$(nproc) Image
+make O=out -j$(nproc) dtbs
+make O=out -j$(nproc) modules || true
+
+echo "=== Ищем, куда собралось ядро ==="
+find out -name "Image" -o -name "Image.gz" -o -name "vmlinux" | head -20
