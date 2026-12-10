@@ -69,10 +69,8 @@ jobs:
           cp -r $RUNNER_TEMP/susfs/susfs4ksu/kernel_patches/fs/* fs/
           cp -r $RUNNER_TEMP/susfs/susfs4ksu/kernel_patches/include/linux/* include/linux/
           
-          # Применяем патч, но не падаем при конфликтах (|| true), чтобы показать .rej в конце
           patch -p1 < $RUNNER_TEMP/susfs/susfs4ksu/kernel_patches/50_add_susfs_in_gki-android13-5.15.patch || true
           
-          # Выводим содержимое .rej (если есть), чтобы видеть, что не применилось
           echo "=== Содержимое .rej файлов (если есть) ==="
           find . -name "*.rej" -exec echo "--- {} ---" \; -exec cat {} \;
 
@@ -88,12 +86,13 @@ jobs:
           chmod +x $GITHUB_WORKSPACE/build-kernel.sh
           bash $GITHUB_WORKSPACE/build-kernel.sh
           
-      - name: Загрузить артефакты и логи
+      - name: Загрузить артефакты и ЛОГИ
         uses: actions/upload-artifact@v4
-        if: always()
+        if: always()   # Загружаем даже если сборка упала, чтобы скачать build.log
         with:
           name: realme-c61-kernel-build
           path: |
             ${{ github.workspace }}/output/
+            ${{ github.workspace }}/build.log
             ${{ env.KERNEL_DIR }}/**/*.rej
           if-no-files-found: warn
