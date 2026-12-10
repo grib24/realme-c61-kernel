@@ -5,11 +5,41 @@ exec > >(tee -a "$GITHUB_WORKSPACE/build.log") 2>&1
 
 cd "$KERNEL_DIR"
 
-# 1. Используем чистый релизный GKI конфиг (без debug)
+# 1. Исправляем оба .rej конфликта от патча SUSFS (если SUSFS включён)
+if [ "${NO_SUSFS:-0}" != "1" ]; then
+    echo "=== Применение фиксов для fs/namespace.c и fs/proc/task_mmu.c ==="
+    python3 - << 'EOF'
+# Фикс для fs/namespace.c
+with open("fs/namespace.c", "r") as f:
+    ns = f.read()
+if "susfs_def.h" not in ns:
+    ns = ns.replace(
+        '#include "internal.h"',
+        '#include "internal.h"\n#ifdef CONFIG_KSU_SUSFS\n#include <linux/susfs_def.h>\n#endif\n#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT\nextern bool susfs_is_current_ksu_domain(void);\nextern struct static_key_true susfs_is_sdcard_android_data_not_decrypted;\n#define CL_COPY_MNT_NS BIT(25)\n#endif',
+        1
+    )
+    with open("fs/namespace.c", "w") as f:
+        f.write(ns)
+
+# Фикс для fs/proc/task_mmu.c
+with open("fs/proc/task_mmu.c", "r") as f:
+    mmu = f.read()
+if "susfs_def.h" not in mmu:
+    mmu = mmu.replace(
+        '#include <asm/elf.h>',
+        '#if defined(CONFIG_KSU_SUSFS_SUS_KSTAT) || defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)\n#include <linux/susfs_def.h>\n#endif\n#include <asm/elf.h>',
+        1
+    )
+    with open("fs/proc/task_mmu.c", "w") as f:
+        f.write(mmu)
+EOF
+fi
+
+# 2. Используем чистый релизный GKI конфиг
 echo "=== Генерация чистого gki_defconfig ==="
 make gki_defconfig
 
-# 2. Добавляем опции SukiSU-Nova, KPM и SUSFS
+# 3. Добавляем опции SukiSU-Nova, KPM и полный набор SUSFS
 if [ "${NO_SUSFS:-0}" != "1" ]; then
     cat >> .config <<EOF
 CONFIG_KPROBES=y
@@ -20,6 +50,13 @@ CONFIG_KSU_SUSFS=y
 CONFIG_KSU_SUSFS_SUS_PATH=y
 CONFIG_KSU_SUSFS_SUS_MOUNT=y
 CONFIG_KSU_SUSFS_SUS_KSTAT=y
+CONFIG_KSU_SUSFS_TRY_UMOUNT=y
+CONFIG_KSU_SUSFS_SPOOF_UNAME=y
+CONFIG_KSU_SUSFS_ENABLE_LOG=y
+CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y
+CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y
+CONFIG_KSU_SUSFS_OPEN_REDIRECT=y
+CONFIG_KSU_SUSFS_SUS_MAP=y
 EOF
 else
     cat >> .config <<EOF
@@ -30,25 +67,29 @@ CONFIG_KSU=y
 EOF
 fi
 
-# 3. Отключаем проблемные трассировщики
+# 4. Отключаем проблемные трассировщики
 scripts/config --disable IRQSOFF_TRACER --disable PREEMPT_TRACER
 make olddefconfig
 
-# 4. Патч pahole
+# 5. Патч pahole
 if [ -f "scripts/pahole-flags.sh" ]; then
     sed -i '/echo \${extra_paholeopt}/i if [ "${pahole_ver}" -ge "124" ]; then extra_paholeopt="${extra_paholeopt} --skip_encoding_btf_enum64"; fi' scripts/pahole-flags.sh
 fi
 
-# 5. Вырезаем проблемные вендорные модули NFC из сборки
+# 6. Вырезаем проблемные вендорные модули NFC из сборки
 scripts/config --disable CONFIG_OPLUS_NFC --disable CONFIG_NFC_PN557 --disable CONFIG_TMS_NFC_DEVICE
 sed -i '/pn557/d; /tms/d; /oplus_nfc/d' drivers/nfc/Makefile 2>/dev/null || true
 make olddefconfig
 
-# 6. Сборка GKI образов
+# 7. Проверяем, какие опции SUSFS реально попали в итоговый .config
+echo "=== Итоговые опции KSU и SUSFS в .config ==="
+grep -E "CONFIG_KSU" .config || true
+
+# 8. Сборка GKI образов
 echo "=== Сборка Image, Image.lz4 и Image.gz ==="
 make -j$(nproc) Image Image.lz4 Image.gz
 
-# 7. Копирование артефактов
+# 9. Копирование артефактов
 echo "=== Копирование артефактов в output ==="
 mkdir -p "$GITHUB_WORKSPACE/output"
 cp arch/arm64/boot/Image* "$GITHUB_WORKSPACE/output/"
