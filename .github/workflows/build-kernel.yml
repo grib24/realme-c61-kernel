@@ -91,13 +91,14 @@ jobs:
             grep -iE "error:|undefined|failed|fatal|ошибка" $GITHUB_WORKSPACE/build.log || true
             exit 1
           }
+          
       - name: Сборка GKI boot.img (64MB, header v4)
         run: |
           DOMAIN="https://googlesource.com"
           PATH_PART="/platform/system/tools/mkbootimg/+/refs/heads/main/mkbootimg.py?format=TEXT"
-          curl -sL "${DOMAIN}${PATH_PART}" | base64 -d > /tmp/mkbootimg.py
+          curl -fSL "${DOMAIN}${PATH_PART}" | base64 -d > /tmp/mkbootimg.py
           chmod +x /tmp/mkbootimg.py
-
+          
           python3 /tmp/mkbootimg.py \
             --header_version 4 \
             --kernel "$GITHUB_WORKSPACE/output/Image.lz4" \
@@ -109,7 +110,7 @@ jobs:
             
           echo "=== Готовый boot-gki-sukisu.img (64 МБ) успешно собран ==="
           ls -lh "$GITHUB_WORKSPACE/output/boot-gki-sukisu.img"
-
+          
       - name: Загрузить артефакты и ЛОГИ
         uses: actions/upload-artifact@v4
         if: always()   # Загружаем даже если сборка упала, чтобы скачать build.log
