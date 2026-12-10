@@ -5,9 +5,9 @@ exec > >(tee -a "$GITHUB_WORKSPACE/build.log") 2>&1
 
 cd "$KERNEL_DIR"
 
-# 1. Исправляем оба .rej конфликта от патча SUSFS (если SUSFS включён)
+# 1. Исправляем оба .rej конфликта от патча SUSFS и возможный баг с vmalloc.h (если SUSFS включён)
 if [ "${NO_SUSFS:-0}" != "1" ]; then
-    echo "=== Применение фиксов для fs/namespace.c и fs/proc/task_mmu.c ==="
+    echo "=== Применение фиксов для fs/namespace.c, fs/proc/task_mmu.c и fs/susfs.c ==="
     python3 - << 'EOF'
 # Фикс для fs/namespace.c
 with open("fs/namespace.c", "r") as f:
@@ -33,19 +33,25 @@ if "susfs_def.h" not in mmu:
     with open("fs/proc/task_mmu.c", "w") as f:
         f.write(mmu)
 EOF
+
+    # Превентивный фикс отсутствия vmalloc.h в свежих версиях fs/susfs.c
+    if [ -f "fs/susfs.c" ] && ! grep -q "linux/vmalloc.h" fs/susfs.c; then
+        sed -i '1i #include <linux/vmalloc.h>' fs/susfs.c
+    fi
 fi
 
 # 2. Используем чистый релизный GKI конфиг
 echo "=== Генерация чистого gki_defconfig ==="
 make gki_defconfig
 
-# 3. Добавляем опции SukiSU-Nova, KPM и полный набор SUSFS
+# 3. Добавляем опции SukiSU-Nova (ветка builtin с ARM64_BRANCH_LINK), KPM и полный набор SUSFS
 if [ "${NO_SUSFS:-0}" != "1" ]; then
     cat >> .config <<EOF
 CONFIG_KPROBES=y
 CONFIG_EXT4_FS=y
 CONFIG_KPM=y
 CONFIG_KSU=y
+CONFIG_KSU_HACK_ARM64_BRANCH_LINK=y
 CONFIG_KSU_SUSFS=y
 CONFIG_KSU_SUSFS_SUS_PATH=y
 CONFIG_KSU_SUSFS_SUS_MOUNT=y
@@ -64,6 +70,7 @@ CONFIG_KPROBES=y
 CONFIG_EXT4_FS=y
 CONFIG_KPM=y
 CONFIG_KSU=y
+CONFIG_KSU_HACK_ARM64_BRANCH_LINK=y
 EOF
 fi
 
@@ -81,7 +88,7 @@ scripts/config --disable CONFIG_OPLUS_NFC --disable CONFIG_NFC_PN557 --disable C
 sed -i '/pn557/d; /tms/d; /oplus_nfc/d' drivers/nfc/Makefile 2>/dev/null || true
 make olddefconfig
 
-# 7. Проверяем, какие опции SUSFS реально попали в итоговый .config
+# 7. Проверяем, какие опции SUSFS и KSU реально попали в итоговый .config
 echo "=== Итоговые опции KSU и SUSFS в .config ==="
 grep -E "CONFIG_KSU" .config || true
 
