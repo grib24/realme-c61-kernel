@@ -6,7 +6,7 @@ on:
       no_susfs:
         description: "Собрать без SUSFS (оставьте галочку для первой проверки)"
         type: boolean
-        default: false
+        default: true
 
 jobs:
   build:
@@ -55,7 +55,6 @@ jobs:
         run: |
           cd $KERNEL_DIR
           REPO="SukiSU-Nova/SukiSU-Nova"
-          # Клонируем репозиторий в папку KernelSU
           git clone --depth 1 "https://github.com/${REPO}.git" KernelSU
           bash KernelSU/kernel/setup.sh main
 
@@ -70,19 +69,20 @@ jobs:
           cp -r $RUNNER_TEMP/susfs/susfs4ksu/kernel_patches/fs/* fs/
           cp -r $RUNNER_TEMP/susfs/susfs4ksu/kernel_patches/include/linux/* include/linux/
           
-          # Применяем патч, но не падаем при ошибках
+          # Применяем патч, но не падаем при конфликтах (|| true), чтобы показать .rej в конце
           patch -p1 < $RUNNER_TEMP/susfs/susfs4ksu/kernel_patches/50_add_susfs_in_gki-android13-5.15.patch || true
           
-          # Выводим все .rej файлы, чтобы увидеть, что не применилось
-          echo "=== Содержимое .rej файлов ==="
+          # Выводим содержимое .rej (если есть), чтобы видеть, что не применилось
+          echo "=== Содержимое .rej файлов (если есть) ==="
           find . -name "*.rej" -exec echo "--- {} ---" \; -exec cat {} \;
+
       - name: Сборка ядра
         env:
-          ARCH: arm64
+          ARCH: "arm64"
           LLVM: "1"
           LLVM_IAS: "1"
-          CROSS_COMPILE: aarch64-linux-gnu-
-          CLANG_TRIPLE: aarch64-linux-gnu-
+          CROSS_COMPILE: "aarch64-linux-gnu-"
+          CLANG_TRIPLE: "aarch64-linux-gnu-"
           NO_SUSFS: ${{ inputs.no_susfs && '1' || '0' }}
         run: |
           chmod +x $GITHUB_WORKSPACE/build-kernel.sh
