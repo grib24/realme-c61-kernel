@@ -72,7 +72,7 @@ jobs:
           cp -r $RUNNER_TEMP/susfs/susfs4ksu/kernel_patches/fs/* fs/
           cp -r $RUNNER_TEMP/susfs/susfs4ksu/kernel_patches/include/linux/* include/linux/
           # Применяем основной патч
-          patch -p1 < $RUNNER_TEMP/susfs/susfs4ksu/kernel_patches/50_add_susfs_in_kernel-5.15.patch
+          patch -p1 < $RUNNER_TEMP/susfs/susfs4ksu/kernel_patches/50_add_susfs_in_gki-android13-5.15.patch
 
       - name: Сборка ядра
         env:
