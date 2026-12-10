@@ -44,7 +44,7 @@ scripts/config --disable CONFIG_OPLUS_NFC --disable CONFIG_NFC_PN557 --disable C
 sed -i '/pn557/d; /tms/d; /oplus_nfc/d' drivers/nfc/Makefile 2>/dev/null || true
 make olddefconfig
 
-# 6. Сборка GKI образов (как в build.config.gki.aarch64)
+# 6. Сборка GKI образов
 echo "=== Сборка Image, Image.lz4 и Image.gz ==="
 make -j$(nproc) Image Image.lz4 Image.gz
 
