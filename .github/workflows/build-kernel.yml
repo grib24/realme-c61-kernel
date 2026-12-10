@@ -74,7 +74,7 @@ jobs:
           echo "=== Содержимое .rej файлов (если есть) ==="
           find . -name "*.rej" -exec echo "--- {} ---" \; -exec cat {} \;
 
-            - name: Сборка ядра
+      - name: Сборка ядра
         env:
           ARCH: "arm64"
           LLVM: "1"
