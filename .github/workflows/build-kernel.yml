@@ -54,10 +54,11 @@ jobs:
       - name: Интеграция SukiSU-Nova
         run: |
           cd $KERNEL_DIR
+          HOST="https://github.com"
           REPO="SukiSU-Nova/SukiSU-Nova"
-          git clone --depth 1 "https://github.com/${REPO}.git" KernelSU
-          bash KernelSU/kernel/setup.sh main
-
+          git clone --depth 1 --branch builtin "$HOST/$REPO.git" KernelSU
+          bash KernelSU/kernel/setup.sh builtin
+          
       - name: Патчи SUSFS для ядра 5.15
         if: ${{ !inputs.no_susfs }}
         run: |
