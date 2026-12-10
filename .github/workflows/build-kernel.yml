@@ -30,7 +30,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             git bc bison flex build-essential libssl-dev libncurses-dev libelf-dev \
-            make gcc-aarch64-linux-gnu cpio curl unzip kmod rsync zip \
+            make gcc-aarch64-linux-gnu cpio curl unzip kmod rsync zip lz4 mkbootimg \
             python3 python-is-python3 patch device-tree-compiler \
             dwarves
 
@@ -93,23 +93,13 @@ jobs:
           }
       - name: Сборка GKI boot.img (64MB, header v4)
         run: |
-          mkdir -p $RUNNER_TEMP/mkboot
-          cd $RUNNER_TEMP/mkboot
-          
-          # Скачиваем актуальный mkbootimg.py из AOSP
-          curl -Lo mkbootimg.b64 "https://googlesource.com"
-          base64 -d mkbootimg.b64 > mkbootimg.py
-          chmod +x mkbootimg.py
-          
-          # Собираем GKI boot.img (header v4 без ramdisk, используем Image.lz4 или Image)
-          python3 ./mkbootimg.py \
+          mkbootimg \
             --header_version 4 \
             --kernel "$GITHUB_WORKSPACE/output/Image.lz4" \
             --os_version 16.0.0 \
             --os_patch_level 2026-08 \
             -o "$GITHUB_WORKSPACE/output/boot-gki-sukisu.img"
             
-          # Дополняем образ нулями строго до 64 МБ (67108864 байт) как в build.config.gki.aarch64
           truncate -s 67108864 "$GITHUB_WORKSPACE/output/boot-gki-sukisu.img"
             
           echo "=== Готовый boot-gki-sukisu.img (64 МБ) успешно собран ==="
