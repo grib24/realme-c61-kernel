@@ -41,28 +41,9 @@ if [ -f "scripts/pahole-flags.sh" ]; then
     sed -i '/echo \${extra_paholeopt}/i if [ "${pahole_ver}" -ge "124" ]; then extra_paholeopt="${extra_paholeopt} --skip_encoding_btf_enum64"; fi' scripts/pahole-flags.sh
 fi
 
-# 5. АВТОМАТИЧЕСКИЙ ЭКСПОРТ СИМВОЛОВ (Исправлено: добавлен kernel/ и подробный лог)
-echo "=== Поиск и экспорт функций для NFC ==="
-for fn in get_project pmic_refout_update get_hardware_info_data; do
-    echo "--- Ищем определение $fn ---"
-    # Ищем по всем основным папкам, отсеивая прототипы (с точкой с запятой) и заголовки
-    f=$(grep -rnw "$fn" --include="*.c" drivers/ arch/ kernel/ mm/ fs/ | grep -v ";" | grep "(" | cut -d: -f1 | head -1)
-    
-    if [ -n "$f" ]; then
-        echo "Найден файл: $f"
-        if ! grep -q "EXPORT_SYMBOL.*($fn)" "$f"; then
-            echo "Добавляем EXPORT_SYMBOL($fn) в $f"
-            if ! grep -q "#include <linux/export.h>" "$f"; then
-                sed -i '1i #include <linux/export.h>' "$f"
-            fi
-            printf "\nEXPORT_SYMBOL(%s);\n" "$fn" >> "$f"
-        else
-            echo "EXPORT_SYMBOL($fn) уже существует в $f"
-        fi
-    else
-        echo "ВНИМАНИЕ: Определение для $fn не найдено. Возможно, оно в .h файле."
-    fi
-done
+# 5. Отключаем вендорные модули NFC (они грузятся из стокового vendor_dlkm)
+scripts/config --disable CONFIG_OPLUS_NFC --disable CONFIG_NFC_PN557 --disable CONFIG_TMS_NFC_DEVICE
+make olddefconfig
 
 # 6. СБОРКА ЯДРА
 echo "=== Сборка MAKE_GOALS: Image.gz и Image.lz4 ==="
@@ -73,10 +54,10 @@ echo "=== Сборка встроенных модулей ==="
 make -j$(nproc) modules
 
 # 8. СБОРКА ВНЕШНИХ МОДУЛЕЙ UNISOC
-if [ -d "kernel_modules" ]; then
-    echo "=== Сборка внешних модулей Unisoc ==="
-    make -j$(nproc) M=kernel_modules modules
-fi
+#if [ -d "kernel_modules" ]; then
+#    echo "=== Сборка внешних модулей Unisoc ==="
+#    make -j$(nproc) M=kernel_modules modules
+#fi
 
 # 9. СБОРКА DTBO
 echo "=== Сборка DTBO для ums9230 ==="
