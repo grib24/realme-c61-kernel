@@ -64,16 +64,18 @@ jobs:
         run: |
           mkdir -p $RUNNER_TEMP/susfs && cd $RUNNER_TEMP/susfs
           SUSFS="simonpunk/susfs4ksu.git"
-          # Клонируем патчи из GitLab (ветка для ядра 5.15)
           git clone --depth 1 --branch gki-android13-5.15 "https://gitlab.com/${SUSFS}"
           
           cd $KERNEL_DIR
-          # Копируем файлы SUSFS в дерево ядра
           cp -r $RUNNER_TEMP/susfs/susfs4ksu/kernel_patches/fs/* fs/
           cp -r $RUNNER_TEMP/susfs/susfs4ksu/kernel_patches/include/linux/* include/linux/
-          # Применяем основной патч
-          patch -p1 < $RUNNER_TEMP/susfs/susfs4ksu/kernel_patches/50_add_susfs_in_gki-android13-5.15.patch
-
+          
+          # Применяем патч, но не падаем при ошибках
+          patch -p1 < $RUNNER_TEMP/susfs/susfs4ksu/kernel_patches/50_add_susfs_in_gki-android13-5.15.patch || true
+          
+          # Выводим все .rej файлы, чтобы увидеть, что не применилось
+          echo "=== Содержимое .rej файлов ==="
+          find . -name "*.rej" -exec echo "--- {} ---" \; -exec cat {} \;
       - name: Сборка ядра
         env:
           ARCH: arm64
