@@ -57,9 +57,7 @@ jobs:
           REPO="SukiSU-Nova/SukiSU-Nova"
           # Клонируем репозиторий в папку KernelSU
           git clone --depth 1 "https://github.com/${REPO}.git" KernelSU
-          # Запускаем официальный скрипт установки из клонированного репозитория
-          cd KernelSU
-          bash kernel/setup.sh main
+          bash KernelSU/kernel/setup.sh main
 
       - name: Патчи SUSFS для ядра 5.15
         if: ${{ !inputs.no_susfs }}
