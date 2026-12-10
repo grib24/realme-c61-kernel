@@ -1,15 +1,13 @@
 #!/bin/bash
 set -e
 
-# Включаем логирование всех команд и вывода (включая ошибки) в файл
 exec > >(tee -a "$GITHUB_WORKSPACE/build.log") 2>&1
 
 cd "$KERNEL_DIR"
 
-# 1. Слияние конфигов
-DEFCONFIG=gki_defconfig
-FRAGMENT=arch/arm64/configs/sprd_gki_sharkl6_debug.fragment
-./scripts/kconfig/merge_config.sh -m "arch/arm64/configs/$DEFCONFIG" "$FRAGMENT"
+# 1. Используем чистый релизный GKI конфиг (без debug)
+echo "=== Генерация чистого gki_defconfig ==="
+make gki_defconfig
 
 # 2. Добавляем опции SukiSU-Nova, KPM и SUSFS
 if [ "${NO_SUSFS:-0}" != "1" ]; then
@@ -41,31 +39,16 @@ if [ -f "scripts/pahole-flags.sh" ]; then
     sed -i '/echo \${extra_paholeopt}/i if [ "${pahole_ver}" -ge "124" ]; then extra_paholeopt="${extra_paholeopt} --skip_encoding_btf_enum64"; fi' scripts/pahole-flags.sh
 fi
 
-# 5. Отключаем вендорные модули NFC (они грузятся из стокового vendor_dlkm)
+# 5. Вырезаем проблемные вендорные модули NFC из сборки
 scripts/config --disable CONFIG_OPLUS_NFC --disable CONFIG_NFC_PN557 --disable CONFIG_TMS_NFC_DEVICE
+sed -i '/pn557/d; /tms/d; /oplus_nfc/d' drivers/nfc/Makefile 2>/dev/null || true
 make olddefconfig
 
-# 6. СБОРКА ЯДРА
-echo "=== Сборка MAKE_GOALS: Image.gz и Image.lz4 ==="
-make -j$(nproc) Image.gz Image.lz4
+# 6. Сборка GKI образов (как в build.config.gki.aarch64)
+echo "=== Сборка Image, Image.lz4 и Image.gz ==="
+make -j$(nproc) Image Image.lz4 Image.gz
 
-# 7. СБОРКА ВНУТРЕННИХ МОДУЛЕЙ
-echo "=== Сборка встроенных модулей ==="
-make -j$(nproc) modules
-
-# 8. СБОРКА ВНЕШНИХ МОДУЛЕЙ UNISOC
-#if [ -d "kernel_modules" ]; then
-#    echo "=== Сборка внешних модулей Unisoc ==="
-#    make -j$(nproc) M=kernel_modules modules
-#fi
-
-# 9. СБОРКА DTBO
-echo "=== Сборка DTBO для ums9230 ==="
-make -j$(nproc) sprd/ums9230-latte-overlay.dtbo
-
-# 10. Копирование артефактов
-echo "=== Сборка артефактов в output ==="
-mkdir -p "$GITHUB_WORKSPACE/output/modules"
-cp arch/arm64/boot/Image* "$GITHUB_WORKSPACE/output/" 2>/dev/null || true
-find . -name "*.ko" -exec cp {} "$GITHUB_WORKSPACE/output/modules/" \; 2>/dev/null || true
-find . -name "*.dtbo" -exec cp {} "$GITHUB_WORKSPACE/output/" \; 2>/dev/null || true
+# 7. Копирование артефактов
+echo "=== Копирование артефактов в output ==="
+mkdir -p "$GITHUB_WORKSPACE/output"
+cp arch/arm64/boot/Image* "$GITHUB_WORKSPACE/output/"
