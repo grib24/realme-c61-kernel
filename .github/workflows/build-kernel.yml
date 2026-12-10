@@ -91,6 +91,29 @@ jobs:
             grep -iE "error:|undefined|failed|fatal|ошибка" $GITHUB_WORKSPACE/build.log || true
             exit 1
           }
+      - name: Сборка GKI boot.img (64MB, header v4)
+        run: |
+          mkdir -p $RUNNER_TEMP/mkboot
+          cd $RUNNER_TEMP/mkboot
+          
+          # Скачиваем актуальный mkbootimg.py из AOSP
+          curl -Lo mkbootimg.b64 "https://googlesource.com"
+          base64 -d mkbootimg.b64 > mkbootimg.py
+          chmod +x mkbootimg.py
+          
+          # Собираем GKI boot.img (header v4 без ramdisk, используем Image.lz4 или Image)
+          python3 ./mkbootimg.py \
+            --header_version 4 \
+            --kernel "$GITHUB_WORKSPACE/output/Image.lz4" \
+            --os_version 16.0.0 \
+            --os_patch_level 2026-08 \
+            -o "$GITHUB_WORKSPACE/output/boot-gki-sukisu.img"
+            
+          # Дополняем образ нулями строго до 64 МБ (67108864 байт) как в build.config.gki.aarch64
+          truncate -s 67108864 "$GITHUB_WORKSPACE/output/boot-gki-sukisu.img"
+            
+          echo "=== Готовый boot-gki-sukisu.img (64 МБ) успешно собран ==="
+          ls -lh "$GITHUB_WORKSPACE/output/boot-gki-sukisu.img"
 
       - name: Загрузить артефакты и ЛОГИ
         uses: actions/upload-artifact@v4
