@@ -7,7 +7,7 @@ DEFCONFIG=gki_defconfig
 FRAGMENT=arch/arm64/configs/sprd_gki_sharkl6_debug.fragment
 ./scripts/kconfig/merge_config.sh -m "arch/arm64/configs/$DEFCONFIG" "$FRAGMENT"
 
-# 2. Добавляем опции SukiSU-Nova, KPM и SUSFS, а также зависимости KPROBES и EXT4_FS
+# 2. Добавляем опции SukiSU-Nova, KPM и SUSFS
 if [ "${NO_SUSFS:-0}" != "1" ]; then
     cat >> .config <<EOF
 CONFIG_KPROBES=y
@@ -37,21 +37,19 @@ if [ -f "scripts/pahole-flags.sh" ]; then
     sed -i '/echo \${extra_paholeopt}/i if [ "${pahole_ver}" -ge "124" ]; then extra_paholeopt="${extra_paholeopt} --skip_encoding_btf_enum64"; fi' scripts/pahole-flags.sh
 fi
 
-# 5. АВТОМАТИЧЕСКИЙ ЭКСПОРТ СИМВОЛОВ
+# 5. АВТОМАТИЧЕСКИЙ ЭКСПОРТ СИМВОЛОВ (Исправленный поиск)
 echo "=== Поиск и экспорт функций для NFC ==="
-for func in "get_project" "pmic_refout_update" "get_hardware_info_data"; do
-    echo "Ищем определение $func..."
-    FILE=$(grep -rnE "^[a-zA-Z0-9_*[:space:]]+\b${func}\s*\(" --include="*.c" drivers/ arch/ kernel/ | grep -v ";" | cut -d: -f1 | head -1)
-    if [ -n "$FILE" ]; then
-        if ! grep -q "EXPORT_SYMBOL.*($func)" "$FILE"; then
-            echo "Найден $FILE, экспортируем $func"
-            if ! grep -q "#include <linux/export.h>" "$FILE"; then
-                sed -i '1i #include <linux/export.h>' "$FILE"
-            fi
-            echo -e "\nEXPORT_SYMBOL($func);" >> "$FILE"
+for fn in get_project pmic_refout_update get_hardware_info_data; do
+    echo "Ищем определение $fn..."
+    f=$(grep -rnw "$fn" --include="*.c" drivers/ arch/ | grep -v ";" | grep "(" | cut -d: -f1 | head -1)
+    if [ -n "$f" ] && ! grep -q "EXPORT_SYMBOL.*($fn)" "$f"; then
+        echo "Найден $f, экспортируем $fn"
+        if ! grep -q "#include <linux/export.h>" "$f"; then
+            sed -i '1i #include <linux/export.h>' "$f"
         fi
+        printf "\nEXPORT_SYMBOL(%s);\n" "$fn" >> "$f"
     else
-        echo "ВНИМАНИЕ: Определение для $func не найдено"
+        echo "ВНИМАНИЕ: Определение для $fn не найдено или уже экспортировано"
     fi
 done
 
