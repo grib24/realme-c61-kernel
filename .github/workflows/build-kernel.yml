@@ -74,7 +74,7 @@ jobs:
           echo "=== Содержимое .rej файлов (если есть) ==="
           find . -name "*.rej" -exec echo "--- {} ---" \; -exec cat {} \;
 
-      - name: Сборка ядра
+            - name: Сборка ядра
         env:
           ARCH: "arm64"
           LLVM: "1"
@@ -84,8 +84,14 @@ jobs:
           NO_SUSFS: ${{ inputs.no_susfs && '1' || '0' }}
         run: |
           chmod +x $GITHUB_WORKSPACE/build-kernel.sh
-          bash $GITHUB_WORKSPACE/build-kernel.sh
-          
+          bash $GITHUB_WORKSPACE/build-kernel.sh || {
+            echo "==================================================="
+            echo "=== ВСЕ КРИТИЧЕСКИЕ ОШИБКИ ЗА ВЕСЬ ПРОЦЕСС: ==="
+            echo "==================================================="
+            grep -iE "error:|undefined|failed|fatal|ошибка" $GITHUB_WORKSPACE/build.log || true
+            exit 1
+          }
+
       - name: Загрузить артефакты и ЛОГИ
         uses: actions/upload-artifact@v4
         if: always()   # Загружаем даже если сборка упала, чтобы скачать build.log
